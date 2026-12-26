@@ -32,6 +32,10 @@ services:
       - '@config.factory'
       - '@login_monitor.notification_service'
       - '@queue'
+      - '@plugin.manager.queue_worker'
+      - '@logger.channel.login_monitor'
+    tags:
+      - { name: needs_destruction }
 
   Drupal\login_monitor\Service\LoginNotificationDispatcher:
     alias: login_monitor.notification_dispatcher

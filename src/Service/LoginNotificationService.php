@@ -33,26 +33,35 @@ final class LoginNotificationService {
   ) {}
 
   /**
-   * Send email notification to admin about user login.
-   *
-   * @param \Drupal\login_monitor\LoginEventType $eventType
-   *   The type of event to log.
-   * @param \Drupal\login_monitor\Service\LoginEventDataInterface $loginEventData
-   *   The login event data or a pre-captured payload snapshot.
+   * Returns the active notification mailbox.
    */
-  public function sendEmailNotification(LoginEventType $eventType, LoginEventDataInterface $loginEventData): void {
+  public function recipient(): string {
+    $settings = $this->configFactory->get('login_monitor.settings');
+    if ($settings->get('send_email_notifications') !== TRUE) {
+      return '';
+    }
+    return (string) ($settings->get('email_recipient') ?: $this->configFactory->get('system.site')->get('mail'));
+  }
+
+  /**
+   * Sends a login notification email if enabled and within the rate limit.
+   *
+   * Returns TRUE when the email was sent or intentionally skipped (disabled or
+   * rate-limited) so queued callers do not retry, and FALSE on delivery error.
+   */
+  public function sendEmailNotification(LoginEventType $eventType, LoginEventDataInterface $loginEventData, bool $admitted = FALSE): bool {
     $settings = $this->configFactory->get('login_monitor.settings');
 
-    if ($settings->get('send_email_notifications') !== TRUE) {
-      return;
+    $recipientEmail = $this->recipient();
+    if ($recipientEmail === '') {
+      return TRUE;
     }
 
     $rateLimit = (int) ($settings->get('notification_rate_limit') ?? 10);
-    if (!$this->rateLimiter->isAllowed($eventType, $loginEventData->getIpAddress(), $rateLimit)) {
-      return;
+    if (!$admitted && !$this->rateLimiter->isAllowed($eventType, $loginEventData->getIpAddress(), $rateLimit)) {
+      return TRUE;
     }
 
-    $recipientEmail = $settings->get('email_recipient') ?: $this->configFactory->get('system.site')->get('mail');
     $emailContent = $settings->get('email_content');
     $emailParams['subject'] = $this->t('User monitoring notification');
 
@@ -65,7 +74,7 @@ final class LoginNotificationService {
 
     if (empty($emailContent)) {
       $emailParams['body'][] = MailFormatHelper::htmlToText(
-        $this->t('Event type: @eventType<br>Username: @userName', [
+        (string) $this->t('Event type: @eventType<br>Username: @userName', [
           '@eventType' => $eventType->getLabel(),
           '@userName' => $loginEventData->getUsername(),
         ])
@@ -78,7 +87,13 @@ final class LoginNotificationService {
 
     $langcode = $this->currentUser->getPreferredLangcode();
 
-    $message = $this->mailManager->mail('login_monitor', 'login_notify', $recipientEmail, $langcode, $emailParams, NULL, TRUE);
+    try {
+      $message = $this->mailManager->mail('login_monitor', 'login_notify', $recipientEmail, $langcode, $emailParams, NULL, TRUE);
+    }
+    catch (\Throwable) {
+      $this->logger->error('The mail transport failed to send a login notification.');
+      return FALSE;
+    }
 
     if ($message['result'] === TRUE) {
       $this->logger->notice(
@@ -87,15 +102,16 @@ final class LoginNotificationService {
           '@email' => $recipientEmail,
         ],
       );
+      return TRUE;
     }
-    else {
-      $this->logger->error(
-        'There was a problem sending email notification to @email.',
-        [
-          '@email' => $recipientEmail,
-        ],
-      );
-    }
+
+    $this->logger->error(
+      'There was a problem sending email notification to @email.',
+      [
+        '@email' => $recipientEmail,
+      ],
+    );
+    return FALSE;
   }
 
 }

@@ -103,12 +103,13 @@ final class LoginMonitorSettingsForm extends ConfigFormBase {
     $form['email_notifications']['notification_delivery'] = [
       '#type' => 'radios',
       '#title' => $this->t('Delivery timing'),
-      '#description' => $this->t('Choose when notifications are dispatched. <em>Immediate</em> sends the email as soon as the login event occurs. <em>Delayed (via cron)</em> queues notifications and sends them during the next cron run, which reduces request latency.'),
+      '#description' => $this->t('Choose when notifications are dispatched. <em>After the response</em> queues the message and attempts delivery after the response. Cron processes the backlog and retries failed sends. <em>Immediate</em> sends the email during the login request. <em>Delayed (via cron)</em> sends queued notifications during the next cron run.'),
       '#options' => [
+        'deferred' => $this->t('After the response (recommended)'),
         'immediate' => $this->t('Immediate'),
         'delayed' => $this->t('Delayed (via cron)'),
       ],
-      '#default_value' => $config->get('notification_delivery') ?? 'immediate',
+      '#default_value' => $config->get('notification_delivery') ?? 'deferred',
       '#states' => [
         'visible' => [
           ':input[name="send_email_notifications"]' => ['checked' => TRUE],

@@ -12,6 +12,12 @@ login_monitor.settings:
     notification_delivery:
       type: string
       label: 'Notification delivery mode'
+      constraints:
+        Choice:
+          choices:
+            - deferred
+            - immediate
+            - delayed
     notification_rate_limit:
       type: integer
       label: 'Notification rate limit'

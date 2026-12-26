@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Drupal\login_monitor\Plugin\QueueWorker;
 
+use Drupal\Component\Datetime\TimeInterface;
+use Drupal\Core\KeyValueStore\KeyValueExpirableFactoryInterface;
+use Drupal\Core\Logger\LoggerChannelInterface;
 use Drupal\Core\Plugin\ContainerFactoryPluginInterface;
 use Drupal\Core\Queue\Attribute\QueueWorker;
+use Drupal\Core\Queue\DelayedRequeueException;
 use Drupal\Core\Queue\QueueWorkerBase;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\login_monitor\LoginEventType;
@@ -14,11 +18,12 @@ use Drupal\login_monitor\Service\LoginNotificationService;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
- * Processes queued login notification emails during cron.
+ * Processes queued login notification emails.
  *
- * Queue items are created when the notification delivery mode is set to
- * "delayed". Each item holds a LoginEventType and a LoginNotificationPayload
- * snapshot captured at the time of the login event.
+ * Queue items are created when the notification delivery mode is "delayed"
+ * (sent during cron) or "deferred" (sent right after the response, with cron
+ * retrying failures). Each item holds a LoginEventType and a
+ * LoginNotificationPayload snapshot captured at the time of the login event.
  */
 #[QueueWorker(
   id: 'login_monitor_notifications',
@@ -30,25 +35,19 @@ final class LoginNotificationQueueWorker extends QueueWorkerBase implements Cont
   /**
    * The login notification service.
    */
-  protected LoginNotificationService $notificationService;
+  protected readonly LoginNotificationService $notificationService;
 
   /**
    * Constructs a LoginNotificationQueueWorker.
-   *
-   * @param array $configuration
-   *   The plugin configuration.
-   * @param string $plugin_id
-   *   The plugin ID.
-   * @param mixed $plugin_definition
-   *   The plugin definition.
-   * @param \Drupal\login_monitor\Service\LoginNotificationService $notification_service
-   *   The login notification service.
    */
   public function __construct(
     array $configuration,
     string $plugin_id,
     mixed $plugin_definition,
     LoginNotificationService $notification_service,
+    protected readonly KeyValueExpirableFactoryInterface $keyValue,
+    protected readonly TimeInterface $time,
+    protected readonly LoggerChannelInterface $logger,
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition);
     $this->notificationService = $notification_service;
@@ -63,6 +62,9 @@ final class LoginNotificationQueueWorker extends QueueWorkerBase implements Cont
       $plugin_id,
       $plugin_definition,
       $container->get('login_monitor.notification_service'),
+      $container->get('keyvalue.expirable'),
+      $container->get('datetime.time'),
+      $container->get('logger.channel.login_monitor'),
     );
   }
 
@@ -70,7 +72,8 @@ final class LoginNotificationQueueWorker extends QueueWorkerBase implements Cont
    * {@inheritdoc}
    */
   public function processItem(mixed $data): void {
-    if (!is_array($data)) {
+    $recipient = $this->notificationService->recipient();
+    if (!is_array($data) || $recipient === '' || ($data['recipient'] ?? NULL) !== hash('sha256', $recipient)) {
       return;
     }
 
@@ -81,7 +84,37 @@ final class LoginNotificationQueueWorker extends QueueWorkerBase implements Cont
       return;
     }
 
-    $this->notificationService->sendEmailNotification($eventType, $payload);
+    $id = $data['notification_id'] ?? NULL;
+    if (!is_string($id) || $id === '') {
+      return;
+    }
+
+    $retries = $this->keyValue->get('login_monitor.notification_retries');
+    $retry = $retries->get($id);
+    $now = $this->time->getCurrentTime();
+    if (($retry['after'] ?? 0) > $now) {
+      throw new DelayedRequeueException($retry['after'] - $now);
+    }
+
+    $attempt = ($retry['attempt'] ?? 0) + 1;
+    if ($this->notificationService->sendEmailNotification($eventType, $payload, $attempt > 1)) {
+      if ($retry) {
+        $retries->delete($id);
+      }
+      return;
+    }
+    if ($attempt >= 3) {
+      $retries->delete($id);
+      $this->logger->error('Login alert delivery failed after three attempts.');
+      return;
+    }
+
+    $delay = 60 * $attempt;
+    $retries->setWithExpire($id, [
+      'attempt' => $attempt,
+      'after' => $now + $delay,
+    ], 30 * 86400);
+    throw new DelayedRequeueException($delay);
   }
 
 }
