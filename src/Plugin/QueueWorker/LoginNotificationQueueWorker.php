@@ -35,7 +35,7 @@ final class LoginNotificationQueueWorker extends QueueWorkerBase implements Cont
   /**
    * The login notification service.
    */
-  protected readonly LoginNotificationService $notificationService;
+  protected LoginNotificationService $notificationService;
 
   /**
    * Constructs a LoginNotificationQueueWorker.
@@ -45,9 +45,9 @@ final class LoginNotificationQueueWorker extends QueueWorkerBase implements Cont
     string $plugin_id,
     mixed $plugin_definition,
     LoginNotificationService $notification_service,
-    protected readonly KeyValueExpirableFactoryInterface $keyValue,
-    protected readonly TimeInterface $time,
-    protected readonly LoggerChannelInterface $logger,
+    protected KeyValueExpirableFactoryInterface $keyValue,
+    protected TimeInterface $time,
+    protected LoggerChannelInterface $logger,
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition);
     $this->notificationService = $notification_service;
