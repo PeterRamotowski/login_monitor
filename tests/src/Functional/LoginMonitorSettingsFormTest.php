@@ -7,12 +7,14 @@ namespace Drupal\Tests\login_monitor\Functional;
 use Drupal\Tests\BrowserTestBase;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\IgnoreDeprecations;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Tests the login monitor settings form.
  */
 #[Group('login_monitor')]
 #[IgnoreDeprecations]
+#[RunTestsInSeparateProcesses]
 class LoginMonitorSettingsFormTest extends BrowserTestBase {
 
   /**

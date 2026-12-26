@@ -9,12 +9,14 @@ use Drupal\login_monitor\LoginEventType;
 use Drupal\Tests\BrowserTestBase;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\IgnoreDeprecations;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Tests the login monitor functionality using real browser interactions.
  */
 #[Group('login_monitor')]
 #[IgnoreDeprecations]
+#[RunTestsInSeparateProcesses]
 class LoginMonitorLoginTest extends BrowserTestBase {
 
   use AssertMailTrait {

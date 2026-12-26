@@ -182,6 +182,35 @@ class LoginLog extends ContentEntityBase implements LoginLogInterface {
   }
 
   /**
+   * {@inheritdoc}
+   */
+  public function getOwner(): ?UserInterface {
+    return $this->getUser();
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function setOwner(UserInterface $account): static {
+    return $this->set('uid', $account);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function getOwnerId(): ?int {
+    $uid = $this->getEntityKey('owner');
+    return $uid === NULL ? NULL : (int) $uid;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function setOwnerId($uid): static {
+    return $this->set('uid', $uid);
+  }
+
+  /**
    * Gets the user entity.
    *
    * @return \Drupal\user\UserInterface|null

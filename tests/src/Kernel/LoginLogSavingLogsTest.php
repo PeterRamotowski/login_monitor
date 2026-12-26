@@ -9,12 +9,14 @@ use Drupal\login_monitor\LoginEventType;
 use Drupal\user\Entity\User;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\IgnoreDeprecations;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Tests the Login Monitor logs saving.
  */
 #[Group('login_monitor')]
 #[IgnoreDeprecations]
+#[RunTestsInSeparateProcesses]
 class LoginLogSavingLogsTest extends KernelTestBase {
 
   /**
@@ -58,7 +60,6 @@ class LoginLogSavingLogsTest extends KernelTestBase {
 
     $this->installEntitySchema('user');
     $this->installEntitySchema('login_log');
-    $this->installSchema('system', ['sequences']);
     $this->installConfig(['login_monitor']);
 
     // Create the sessions table manually for testing.
