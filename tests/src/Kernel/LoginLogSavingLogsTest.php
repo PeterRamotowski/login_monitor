@@ -258,7 +258,7 @@ class LoginLogSavingLogsTest extends KernelTestBase {
    */
   public function testConcurrentSessionsCountIncludesCurrentSession(): void {
     $user = User::create([
-      'name' => 'sessionuser',
+      'name' => 'session_user',
       'mail' => 'session@example.com',
       'status' => 1,
     ]);
