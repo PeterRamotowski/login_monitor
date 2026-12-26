@@ -17,23 +17,32 @@ and user activity patterns.
 - Security
 - Troubleshooting
 - FAQ
+- Similar modules
 - Support
 - Maintainers
 
 
 ## Requirements
 
-Token module is required:
+This module requires Drupal 11.4+ or Drupal 12 and the following modules:
 
 - [Token](https://www.drupal.org/project/token)
-
-Core System, User and Views modules must be installed and enabled.
+- Core Options, User, and Views modules
 
 
 ## Installation
 
 Install as you would normally install a contributed Drupal module.
 For further information, see [Installing Drupal Modules](https://www.drupal.org/docs/extending-drupal/installing-modules).
+
+```bash
+composer require drupal/login_monitor
+drush en login_monitor
+```
+
+New installations enable login logging and email notifications by default. When
+no email recipient is configured, notifications are sent to the site email
+address.
 
 
 ## Configuration
@@ -44,18 +53,31 @@ For further information, see [Installing Drupal Modules](https://www.drupal.org/
 1. Configure the following settings:
    - **Enable login logging**: Toggle logging of login events
    - **Send email notifications**: Enable email notifications for login events
-   - **Notification delivery**: Send notifications immediately or queue them
-     for delivery during cron
+   - **Delivery timing**: Choose when notifications are dispatched:
+     - **After the response (recommended)**: Default on new sites. Queues the
+       notification and attempts delivery after the response; cron handles
+       remaining items and retries failed deliveries
+     - **Immediate**: Sends the email during the login request
+     - **Delayed (via cron)**: Queues notifications for delivery on the next
+       cron run
    - **Notification rate limit**: Limit notification emails per IP address and
-     event type per hour
-   - **Tracked user roles**: Select which user roles should be monitored
-   - **Email recipient**: Email address to receive notifications
+     event type per hour (defaults to 10; set to 0 to disable)
+   - **Tracked user roles**: Select which user roles should be monitored (leave
+     empty to monitor all roles; failed attempts for unknown usernames are
+     always tracked)
+   - **Email recipient**: Email address to receive notifications (defaults to
+     the site email address if left empty)
    - **Email content**: Customize the notification email template using tokens
-   - **Enable log cleanup**: Automatically remove old log entries
-   - **Log retention days**: Number of days to retain login logs
+   - **Enable log cleanup**: Automatically remove old log entries during cron
+     (disabled by default)
+   - **Log retention days**: Number of days to retain login logs (defaults to
+     365; allow more days than your report period plus cron delays when email
+     reports are enabled)
    - **Enable email reports**: Send periodic statistical reports
-   - **Report frequency**: Choose daily, weekly, or monthly reports
+   - **Report frequency**: Choose daily, weekly (starting Monday), or monthly
+     (starting on the 1st) reports
    - **Report recipient**: Email address to receive statistical reports
+     (defaults to the site email address if left empty)
 1. Set permissions at Administration » People » Permissions:
    - **Administer Login Monitor settings**: Allows users to configure module
      settings
@@ -63,9 +85,9 @@ For further information, see [Installing Drupal Modules](https://www.drupal.org/
    - **Administer login log entities**: Allows full access to login log
      entities including deletion
 
-The "View login log entities" and "Administer login log entities" permissions
-expose sensitive audit data and are marked as restricted permissions. Grant
-them only to trusted operational or security roles.
+All three permissions expose sensitive audit data or control notification
+recipients and are marked as restricted permissions. Grant them only to trusted
+operational or security roles.
 
 
 ## Features
@@ -74,20 +96,23 @@ them only to trusted operational or security roles.
 - Tracks successful logins (including one-time login links)
 - Logs failed login attempts (invalid users, valid users, blocked users)
 - Records logout events
-- Stores IP addresses, user agents, and timestamps
+- Stores IP addresses, user agents, concurrent session counts, and timestamps
 
 ### Email Notifications
-- Immediate or cron-queued email notifications for login events
+- After-the-response (deferred), immediate, or cron-queued email notifications
 - Configurable email templates with token support
 - Per-IP and event-type notification rate limiting
 - Role-based filtering for notifications
 - Customizable recipient addresses
 
 ### Statistical Reports
-- Periodic email reports (daily, weekly, monthly)
-- Login activity summaries and statistics
-- Failed login attempt analysis
-- User activity patterns
+- Periodic email reports for complete calendar periods (daily, weekly starting
+  Monday, monthly starting on the 1st)
+- Sends the most recent complete period once if cron runs late, skipping older
+  missed periods
+- Flags partial reports when log cleanup has removed records from the period
+- Login activity summaries, failed login attempt analysis, and user activity
+  patterns
 
 ### Administrative Interface
 - Login log viewer at Administration » Reports » Login Log
@@ -97,7 +122,8 @@ them only to trusted operational or security roles.
 
 ### Data Management
 - Configurable log retention periods
-- Automatic cleanup of old log entries
+- Automatic cleanup of old log entries during cron
+- Automatic deletion of logs linked to deleted user accounts
 - Bulk operations for log management
 
 
@@ -110,7 +136,8 @@ drush login-monitor:send-reports
 ```
 
 The command runs the same report schedule checks as cron. It is useful for
-testing report processing or manually processing a report that is due.
+testing report processing or manually processing a report that is due without
+forcing an early report.
 
 On Drupal 11.4 or later, the command is also available through Drupal core's
 CLI:
@@ -139,7 +166,7 @@ Login Monitor records data from three trust boundaries:
 
 Stored login records include usernames, IP addresses, user agents, event types,
 timestamps, and user identifiers. Treat the login log as sensitive security and
-personal data.
+personal data, and protect any custom Views or exports accordingly.
 
 ### Brute force
 
@@ -162,10 +189,13 @@ suppressed and a warning is written to the `login_monitor` log channel.
 Check the following:
 
 - Verify that "Send email notifications" is enabled in the module settings
-- Ensure a valid email recipient is configured
+- Ensure a valid email recipient or site email address is configured
 - Check that the user's role is included in the "Tracked user roles" setting
+- Check the "Delivery timing" setting and verify that cron is running if using
+  delayed or deferred delivery
+- Check whether notifications are being suppressed by the notification rate
+  limit in the `login_monitor` log channel
 - Verify your site's email configuration is working correctly
-- Check the site logs for any email-related errors
 
 ### Login events are not being logged
 
@@ -173,6 +203,8 @@ Check the following:
 
 - Verify that "Enable login logging" is enabled in the module settings
 - Ensure the user's role is included in the "Tracked user roles" setting
+- Verify that the site uses Drupal's standard login form (custom login forms or
+  external identity providers may bypass standard form hooks)
 - Review site logs for any database-related errors
 
 ### Reports are not being sent automatically
@@ -181,7 +213,7 @@ Check the following:
 
 - Verify that "Enable email reports" is enabled
 - Ensure cron is running regularly on your site
-- Check that a valid report recipient email is configured
+- Check that a valid report recipient or site email address is configured
 
 
 ## FAQ
@@ -194,8 +226,9 @@ be monitored. Leave empty to monitor all users.
 **Q: How do I customize the email notification content?**
 
 **A:** Edit the "Email content" field in the module settings. You can use
-tokens like `[login_monitor:event_type_label]`, `[login_monitor:username]`,
-`[login_monitor:ip_address]`, and standard user tokens.
+tokens like `[login_monitor:event_type]`, `[login_monitor:event_type_label]`,
+`[login_monitor:username]`, `[login_monitor:ip_address]`,
+`[login_monitor:user_agent]`, and standard user tokens.
 
 **Q: Can I export login data for analysis?**
 
@@ -206,25 +239,33 @@ data in various formats (CSV, XML, etc.) or integrate with other modules.
 
 **A:** If log cleanup is enabled, logs older than the configured retention
 period will be automatically deleted during cron runs. Otherwise, logs are
-retained indefinitely.
+retained indefinitely. Deleting a user account also removes login logs linked
+to that user.
 
 **Q: Can I disable logging for certain login methods?**
 
-**A:** The module logs all login events but provides filtering options. You can
-configure role-based tracking to exclude certain user types from monitoring.
+**A:** The module logs all login events on Drupal's login forms and provides
+role-based filtering to exclude specific user roles from monitoring.
 
 
 ## Similar modules
 
-- [ECA: Event - Condition - Action](https://www.drupal.org/project/eca): A comprehensive event-driven automation framework that can handle user login events among many other Drupal events. While ECA is more powerful and flexible, it requires significant configuration and technical knowledge to set up login monitoring workflows. ECA is ideal for complex automation needs but overkill if you only need login monitoring.
-- [Events Log Track](https://www.drupal.org/project/events_log_track): Log more event types than just user logins. No notifications and statistical reports.
-- [Login History](https://www.drupal.org/project/login_history): Doesn't log failed login attempts, missing role tracking. No notifications and statistical reports. Provides block with information about the user's last login.
-- [User Login Tracker](https://www.drupal.org/project/user_login_tracker): Lacks some features like email notifications and statistical reports. Doesn't log failed login attempts, missing role tracking. Not compatible with Drupal 11.
-- [Login Notification](https://www.drupal.org/project/login_notification): Not compatible with Drupal 11. Notify via on page messages instead of email. No statistical reports or detailed logging.
-- [User Update Notify](https://www.drupal.org/project/user_update_notify): Doesn't save logs. Focuses on user updates, not login events. Send email notifications.
-- [Login tracker](https://www.drupal.org/project/login_tracker): No further development. Not compatible with Drupal 11.
-- [Login Activity](https://www.drupal.org/project/login_activity): No further development. Not compatible with Drupal 11. Provides basic login tracking without advanced features like email notifications or statistical reports.
-- [Sign Up Tracker](https://www.drupal.org/project/sign_up_tracker): Logs only user registrations. Not compatible with Drupal 11.
+- [ECA: Event - Condition - Action](https://www.drupal.org/project/eca): A
+  comprehensive event-driven automation framework that can handle user login
+  events among many other Drupal events. While ECA is more powerful and
+  flexible, it requires significant configuration and technical knowledge to
+  set up login monitoring workflows. ECA is ideal for complex automation needs
+  but overkill if you only need login monitoring.
+- [Events Log Track](https://www.drupal.org/project/events_log_track): Logs
+  more event types than just user logins. No email notifications or statistical
+  reports.
+- [Login History](https://www.drupal.org/project/login_history): Does not log
+  failed login attempts and lacks role-based tracking, email notifications, and
+  statistical reports. Provides a block with information about the user's last
+  login.
+- [User Update Notify](https://www.drupal.org/project/user_update_notify): Does
+  not save logs. Focuses on user profile updates rather than login events and
+  sends email notifications.
 
 
 ## Support
