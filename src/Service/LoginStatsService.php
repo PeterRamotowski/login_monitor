@@ -133,7 +133,7 @@ final class LoginStatsService {
    *   Array with daily statistics.
    */
   public function getDailyStats(int $dayStart): array {
-    $dayEnd = $dayStart + 86400 - 1;
+    $dayEnd = (new \DateTimeImmutable())->setTimestamp($dayStart)->modify('+1 day')->getTimestamp() - 1;
     return $this->getStatsForPeriod($dayStart, $dayEnd);
   }
 

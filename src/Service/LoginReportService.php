@@ -137,6 +137,10 @@ final class LoginReportService {
       ),
     ];
 
+    if ($this->scheduler->hasPartialCoverage($periodStart)) {
+      array_unshift($params['body'], $this->t('Partial report. Log cleanup may have removed records from this period.'));
+    }
+
     $langcode = $this->languageManager->getDefaultLanguage()->getId();
     $result = $this->mailManager->mail('login_monitor', 'login_report', $recipient, $langcode, $params);
 

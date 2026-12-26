@@ -90,4 +90,22 @@ class LoginMonitorSettingsFormTest extends BrowserTestBase {
     $this->assertFalse($main_config->get('send_email_notifications'));
   }
 
+  /**
+   * Tests that a warning is shown when retention is shorter than report period.
+   */
+  public function testRetentionWarningForShortRetentionPeriod(): void {
+    $this->drupalLogin($this->adminUser);
+
+    $this->drupalGet('/admin/config/people/login-monitor');
+    $this->submitForm([
+      'enable_log_cleanup' => TRUE,
+      'log_retention_days' => 30,
+      'enable_email_reports' => TRUE,
+      'report_frequency' => 'monthly',
+      'report_recipient' => 'reports@example.com',
+    ], 'Save configuration');
+
+    $this->assertSession()->pageTextContains('Cleanup can remove records before reports run.');
+  }
+
 }

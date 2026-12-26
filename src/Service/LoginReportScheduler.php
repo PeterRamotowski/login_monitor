@@ -34,78 +34,54 @@ final class LoginReportScheduler {
   ) {}
 
   /**
+   * Checks whether cleanup has reached the reporting period.
+   */
+  public function hasPartialCoverage(int $start): bool {
+    return $this->state->get('login_monitor.cleanup_cutoff', 0) > $start;
+  }
+
+  /**
    * Returns a time-period array when a daily report is due, or NULL otherwise.
    *
    * @return array{start: int, end: int}|null
    *   Period boundaries, or NULL when no report is due.
    */
   public function getDailyPeriodIfDue(): ?array {
-    $currentTime = $this->time->getRequestTime();
-    $todayStart = $this->startOfDay($currentTime);
-
-    if ($this->getLastSent('daily') >= $todayStart) {
-      return NULL;
-    }
-
-    $yesterdayStart = $todayStart - 86400;
-    return ['start' => $yesterdayStart, 'end' => $todayStart - 1];
+    return $this->period('daily', 'today', '-1 day');
   }
 
   /**
    * Returns a time-period array when a weekly report is due, or NULL otherwise.
    *
-   * Reports are only due on Mondays (ISO weekday 1).
-   *
    * @return array{start: int, end: int}|null
    *   Period boundaries, or NULL when no report is due.
    */
   public function getWeeklyPeriodIfDue(): ?array {
-    $currentTime = $this->time->getRequestTime();
-    $dt = $this->getDateTime($currentTime);
-
-    if ((int) $dt->format('N') !== 1) {
-      return NULL;
-    }
-
-    $weekStart = $this->startOfDay($currentTime);
-    if ($this->getLastSent('weekly') >= $weekStart) {
-      return NULL;
-    }
-
-    $prevWeekStart = $weekStart - 604800;
-    return ['start' => $prevWeekStart, 'end' => $weekStart - 1];
+    return $this->period('weekly', 'monday this week', '-1 week');
   }
 
   /**
    * Returns a monthly period array when a report is due, or NULL otherwise.
    *
-   * Reports are only due on the first day of the month.
-   *
    * @return array{start: int, end: int}|null
    *   Period boundaries, or NULL when no report is due.
    */
   public function getMonthlyPeriodIfDue(): ?array {
-    $currentTime = $this->time->getRequestTime();
-    $dt = $this->getDateTime($currentTime);
+    return $this->period('monthly', 'first day of this month', '-1 month');
+  }
 
-    if ((int) $dt->format('j') !== 1) {
+  /**
+   * Returns the most recent complete calendar period once.
+   */
+  private function period(string $frequency, string $boundary, string $interval): ?array {
+    $end = $this->getDateTime($this->time->getRequestTime())->modify($boundary)->setTime(0, 0);
+    if ($this->getLastSent($frequency) >= $end->getTimestamp()) {
       return NULL;
     }
-
-    $currentMonth = $dt
-      ->modify('first day of this month')
-      ->setTime(0, 0);
-    $currentMonthStart = $currentMonth->getTimestamp();
-
-    if ($this->getLastSent('monthly') >= $currentMonthStart) {
-      return NULL;
-    }
-
-    $prevMonthStart = $currentMonth
-      ->modify('first day of previous month')
-      ->getTimestamp();
-
-    return ['start' => $prevMonthStart, 'end' => $currentMonthStart - 1];
+    return [
+      'start' => $end->modify($interval)->getTimestamp(),
+      'end' => $end->getTimestamp() - 1,
+    ];
   }
 
   /**
@@ -129,19 +105,6 @@ final class LoginReportScheduler {
    */
   private function getLastSent(string $frequency): int {
     return (int) $this->state->get(self::STATE_PREFIX . $frequency, 0);
-  }
-
-  /**
-   * Returns the Unix timestamp for midnight of the given timestamp's day.
-   *
-   * @param int $timestamp
-   *   Any Unix timestamp within the target day.
-   *
-   * @return int
-   *   Unix timestamp at 00:00:00 of the same day in the site timezone.
-   */
-  private function startOfDay(int $timestamp): int {
-    return $this->getDateTime($timestamp)->setTime(0, 0)->getTimestamp();
   }
 
   /**

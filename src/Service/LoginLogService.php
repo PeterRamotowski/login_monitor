@@ -7,6 +7,7 @@ namespace Drupal\login_monitor\Service;
 use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\State\StateInterface;
 use Drupal\login_monitor\LoginEventType;
 use Drupal\login_monitor\LoginMonitorLimits;
 
@@ -22,6 +23,7 @@ final class LoginLogService {
     private readonly EntityTypeManagerInterface $entityTypeManager,
     private readonly TimeInterface $time,
     private readonly ConfigFactoryInterface $configFactory,
+    private readonly StateInterface $state,
   ) {}
 
   /**
@@ -83,6 +85,9 @@ final class LoginLogService {
       }
 
       $loginLogs = $storage->loadMultiple($loginLogIds);
+      if (!$deletedCount && $cutoffTime > (int) $this->state->get('login_monitor.cleanup_cutoff')) {
+        $this->state->set('login_monitor.cleanup_cutoff', $cutoffTime);
+      }
       $storage->delete($loginLogs);
       $deletedCount += count($loginLogIds);
     } while (count($loginLogIds) === LoginMonitorLimits::DELETE_BATCH_SIZE);

@@ -300,6 +300,16 @@ final class LoginMonitorSettingsForm extends ConfigFormBase {
       ->set('report_recipient', $form_state->getValue('report_recipient'))
       ->save();
 
+    $periodDays = match ($form_state->getValue('report_frequency')) {
+      'weekly' => 7,
+      'monthly' => 31,
+      default => 1,
+    };
+    if ($form_state->getValue('enable_log_cleanup') && $form_state->getValue('enable_email_reports')
+      && (int) $form_state->getValue('log_retention_days') <= $periodDays) {
+      $this->messenger()->addWarning($this->t('Cleanup can remove records before reports run. Allow extra retention time for cron delays or expect partial reports.'));
+    }
+
     parent::submitForm($form, $form_state);
   }
 

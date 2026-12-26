@@ -89,6 +89,7 @@ services:
       - '@entity_type.manager'
       - '@datetime.time'
       - '@config.factory'
+      - '@state'
 
   Drupal\login_monitor\Service\LoginLogService:
     alias: login_monitor.login_log_service
