@@ -6,6 +6,7 @@ namespace Drupal\login_monitor\Service;
 
 use Drupal\Component\Utility\Unicode;
 use Drupal\Core\Session\AccountInterface;
+use Drupal\Core\Session\AccountProxyInterface;
 use Drupal\login_monitor\LoginMonitorLimits;
 use Drupal\login_monitor\Repository\LoginLogRepository;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -38,6 +39,7 @@ final class LoginEventData implements LoginEventDataInterface {
   public function __construct(
     private readonly RequestStack $requestStack,
     private readonly LoginLogRepository $repository,
+    private readonly AccountProxyInterface $currentUser,
   ) {}
 
   /**
@@ -137,7 +139,16 @@ final class LoginEventData implements LoginEventDataInterface {
     }
 
     $maxLifetime = (int) ini_get('session.gc_maxlifetime');
-    return $this->repository->countActiveSessions((int) $this->user->id(), $maxLifetime);
+    $uid = (int) $this->user->id();
+    $request = $this->requestStack->getCurrentRequest();
+    $currentSessionId = $request !== NULL && $request->hasSession()
+      ? $request->getSession()->getId()
+      : '';
+
+    $otherSessions = $this->repository->countActiveSessions($uid, $maxLifetime, $currentSessionId);
+    $ownsCurrentSession = $uid > 0 && $currentSessionId !== '' && (int) $this->currentUser->id() === $uid;
+
+    return $otherSessions + ($ownsCurrentSession ? 1 : 0);
   }
 
 }

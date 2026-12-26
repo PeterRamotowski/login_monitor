@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\login_monitor\Kernel;
 
+use Drupal\Component\Utility\Crypt;
+use Drupal\Core\Session\AnonymousUserSession;
 use Drupal\KernelTests\KernelTestBase;
 use Drupal\login_monitor\LoginEventType;
 use Drupal\user\Entity\User;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Session\Session;
+use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
 
 /**
  * Tests the Login Monitor logs saving.
@@ -246,6 +251,50 @@ class LoginLogSavingLogsTest extends KernelTestBase {
     $log = reset($logs);
     $this->assertEquals(LoginEventType::Logout->value, $log->getEventType());
     $this->assertEquals($user->id(), $log->getOwnerId());
+  }
+
+  /**
+   * Tests that login and logout count the user's sessions the same way.
+   */
+  public function testConcurrentSessionsCountIncludesCurrentSession(): void {
+    $user = User::create([
+      'name' => 'sessionuser',
+      'mail' => 'session@example.com',
+      'status' => 1,
+    ]);
+    $user->save();
+    $this->container->get('current_user')->setAccount($user);
+
+    $request = Request::create('/');
+    $session = new Session(new MockArraySessionStorage());
+    $session->setId('current-session');
+    $request->setSession($session);
+    $this->container->get('request_stack')->push($request);
+
+    $now = $this->container->get('datetime.time')->getRequestTime();
+    $database = $this->container->get('database');
+    // Another browser session of the same user.
+    $database->insert('sessions')->fields([
+      'uid' => $user->id(),
+      'sid' => Crypt::hashBase64('other-session'),
+      'timestamp' => $now,
+    ])->execute();
+
+    // On login the current session has not been written yet.
+    $this->loginEventData->setUser($user);
+    $this->assertSame(2, $this->loginEventData->getActiveSessions());
+
+    // On logout the current session is still stored.
+    $database->insert('sessions')->fields([
+      'uid' => $user->id(),
+      'sid' => Crypt::hashBase64('current-session'),
+      'timestamp' => $now,
+    ])->execute();
+    $this->assertSame(2, $this->loginEventData->getActiveSessions());
+
+    // A failed login attempt by an anonymous visitor does not add a session.
+    $this->container->get('current_user')->setAccount(new AnonymousUserSession());
+    $this->assertSame(1, $this->loginEventData->getActiveSessions());
   }
 
   /**

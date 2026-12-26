@@ -117,6 +117,7 @@ services:
     arguments:
       - '@request_stack'
       - '@login_monitor.login_log_repository'
+      - '@current_user'
 
   Drupal\login_monitor\Service\LoginEventData:
     alias: login_monitor.login_event_data

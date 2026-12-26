@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\login_monitor\Repository;
 
 use Drupal\Component\Datetime\TimeInterface;
+use Drupal\Component\Utility\Crypt;
 use Drupal\Core\Database\Connection;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\login_monitor\LoginEventType;
@@ -196,19 +197,27 @@ final class LoginLogRepository {
    *   The user ID to check.
    * @param int $maxLifetime
    *   The session max lifetime in seconds (typically session.gc_maxlifetime).
+   * @param string|null $excludedSessionId
+   *   A raw session ID whose stored row is not counted, if any.
    *
    * @return int
    *   Number of active sessions for the user.
    */
-  public function countActiveSessions(int $uid, int $maxLifetime): int {
+  public function countActiveSessions(int $uid, int $maxLifetime, ?string $excludedSessionId = NULL): int {
+    if (!$this->database->schema()->tableExists('sessions')) {
+      return 0;
+    }
+
     $cutoff = $this->time->getRequestTime() - $maxLifetime;
 
-    return (int) $this->database->select('sessions', 's')
+    $query = $this->database->select('sessions', 's')
       ->condition('s.uid', $uid)
-      ->condition('s.timestamp', $cutoff, '>=')
-      ->countQuery()
-      ->execute()
-      ->fetchField();
+      ->condition('s.timestamp', $cutoff, '>=');
+    if ($excludedSessionId !== NULL && $excludedSessionId !== '') {
+      $query->condition('s.sid', Crypt::hashBase64($excludedSessionId), '<>');
+    }
+
+    return (int) $query->countQuery()->execute()->fetchField();
   }
 
   /**

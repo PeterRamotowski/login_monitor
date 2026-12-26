@@ -13,7 +13,6 @@ use Drupal\login_monitor\Service\LoginLogService;
 use Drupal\login_monitor\Service\LoginMonitorService;
 use Drupal\user\UserInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
  * Provides user lifecycle hooks for Login Monitor.
@@ -24,7 +23,6 @@ final class LoginMonitorUserHooks {
    * Constructs the login monitor user hook service.
    */
   public function __construct(
-    private readonly RequestStack $requestStack,
     #[Autowire(service: 'current_route_match')]
     private readonly RouteMatchInterface $routeMatch,
     #[Autowire(service: 'login_monitor.login_monitor_service')]
@@ -40,7 +38,7 @@ final class LoginMonitorUserHooks {
    */
   #[Hook('user_login')]
   public function userLogin(UserInterface $user): void {
-    $eventType = $this->isOneTimeLogin()
+    $eventType = $this->routeMatch->getRouteName() === 'user.reset.login'
       ? LoginEventType::SuccessLoginOnetime
       : LoginEventType::SuccessLogin;
 
@@ -74,34 +72,6 @@ final class LoginMonitorUserHooks {
         ],
       );
     }
-  }
-
-  /**
-   * Determines if the current login is a one-time login.
-   */
-  private function isOneTimeLogin(): bool {
-    $request = $this->requestStack->getCurrentRequest();
-    if (!$request) {
-      return FALSE;
-    }
-
-    $routeName = $this->routeMatch->getRouteName();
-    if ($routeName === 'user.reset.login') {
-      return TRUE;
-    }
-
-    $uri = $request->getRequestUri();
-    if (preg_match('/\/user\/reset\/\d+\/\d+\/[a-zA-Z0-9_-]+/', $uri)) {
-      return TRUE;
-    }
-
-    if ($request->query->has('pass-reset-token') ||
-        $request->query->has('hash') ||
-        ($request->query->has('uid') && $request->query->has('timestamp'))) {
-      return TRUE;
-    }
-
-    return FALSE;
   }
 
 }
