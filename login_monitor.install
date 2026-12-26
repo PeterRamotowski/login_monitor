@@ -148,6 +148,7 @@ function login_monitor_update_8004() {
     // with the new column size without requiring a subsequent update run.
     \Drupal::service('entity.last_installed_schema.repository')
       ->setLastInstalledFieldStorageDefinition($fieldStorageDefinitions['user_agent']);
+    _login_monitor_sync_user_agent_schema_data();
   }
 
   return t('Updated notification limits and user agent storage.');
@@ -184,4 +185,42 @@ function login_monitor_update_8006(): string {
   $config->save(TRUE);
 
   return (string) t('Migrated last-report timestamps from config to State API.');
+}
+
+/**
+ * Sync stored schema data for login_log.user_agent with the VARCHAR column.
+ */
+function login_monitor_update_8007(): string {
+  _login_monitor_sync_user_agent_schema_data();
+
+  return (string) t('Synchronized the stored schema of the login log user agent field.');
+}
+
+/**
+ * Records the login_log.user_agent column as VARCHAR in stored schema data.
+ *
+ * Update 8004 resized the column directly with changeField() and synced the
+ * last-installed field definition, but not the SQL schema data the entity
+ * update tracker compares against. That left the old "text/big" entry in
+ * place, so the status report showed a mismatched entity definition.
+ */
+function _login_monitor_sync_user_agent_schema_data(): void {
+  $keyValue = \Drupal::keyValue('entity.storage_schema.sql');
+  $key = 'login_log.field_schema_data.user_agent';
+  if ($keyValue->get($key) === NULL) {
+    return;
+  }
+
+  $keyValue->set($key, [
+    'login_log' => [
+      'fields' => [
+        'user_agent' => [
+          'type' => 'varchar',
+          'length' => LoginMonitorLimits::USER_AGENT_MAX_LENGTH,
+          'binary' => FALSE,
+          'not null' => FALSE,
+        ],
+      ],
+    ],
+  ]);
 }
