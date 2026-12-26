@@ -1,5 +1,6 @@
 administer login monitor settings:
   title: 'Administer Login Monitor settings'
+  restrict access: true
   description: 'Manage settings for the Login Monitor module.'
 
 administer login log entities:
